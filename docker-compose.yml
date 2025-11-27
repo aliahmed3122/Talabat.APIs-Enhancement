@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  talabat-api:
+    image: talabat-api
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT}
+      # Override connection strings to point to container names
+      - ConnectionStrings__DefaultConnection=Server=sqlserver;Database=${DB_NAME_MAIN};User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;
+      - ConnectionStrings__IdentityConnection=Server=sqlserver;Database=${DB_NAME_IDENTITY};User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;
+      - ConnectionStrings__RedisConnection=redis
+      # Override App Settings
+      - ApiBaseURL=http://localhost:5000
+      - JWT__ValidIssuer=http://localhost:5000
+    depends_on:
+      - sqlserver
+      - redis
+    networks:
+      - talabat-network
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      SA_PASSWORD: "${SA_PASSWORD}"
+      ACCEPT_EULA: "${ACCEPT_EULA}"
+      DB_NAME_MAIN: "${DB_NAME_MAIN}"
+      DB_NAME_IDENTITY: "${DB_NAME_IDENTITY}"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+      - ./backups:/var/opt/mssql/backups
+      - ./restore-db.sh:/restore-db.sh
+    command: /bin/bash -c "/opt/mssql/bin/sqlservr & /bin/bash /restore-db.sh & wait"
+    networks:
+      - talabat-network
+
+  redis:
+    image: redis:alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - talabat-network
+
+networks:
+  talabat-network:
+    driver: bridge
+
+volumes:
+  sqlserver_data:
